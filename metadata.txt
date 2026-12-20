@@ -1,0 +1,20 @@
+[general]
+name=扇形朝向线状图层判定
+qgisMinimumVersion=3.34
+qgisMaximumVersion=3.99
+description=根据所选数据要素的经度、纬度与方向字段生成射线，与线状图层判定相交、平行或分叉的QGIS处理插件。
+about=根据所选数据中每个要素的经度、纬度与方向字段，从该点按方向字段的值延伸射线，与线状图层比较，判定每条记录属于相交、平行或分叉，并按勾选类别输出原字段加判定字段的新图层。扇形面几何仅作地图呈现，不参与计算。插件提供标准QGIS处理算法，可在处理工具箱中搜索、在模型中使用，或通过qgis_process调用。
+version=1.0.6
+author=zhyf
+category=Plugins
+icon=icon.svg
+tags=processing,vector,ray,sector,扇形,方向
+hasProcessingProvider=yes
+supportsQt6=True
+homepage=https://github.com/the-xingxing/sector_toward_line
+tracker=https://github.com/the-xingxing/sector_toward_line/issues
+repository=https://github.com/the-xingxing/sector_toward_line
+experimental=False
+deprecated=False
+server=False
+changelog=1.0.6：修复批处理对话框打开时崩溃（图层源参数在批处理模式不再包裹紧凑行，避免 self.widget 被替换；批处理界面去除重复标签）；方向角按真北定义并增加子午线收敛角修正（射线、最近点方位/方位差、与线方向夹角统一基准）；源图层已存在同名判定字段时追加字段自动重命名并提示，避免对自身输出再次运行崩溃；空图层或全部经纬度非法时输出空结果并警告而非报错；展平提取 GeometryCollection 线要素并对无效几何或坐标转换异常要素告警跳过；线名自动识别排除长度/编号/代码等字段；网格尺寸超限时自适应放大以控制内存；取消处理即时中止；帮助文案修正默认输出类别矛盾并补充收敛角说明；全局对话框布局补丁增加异常保护。1.0.5：输出类别默认值改为仅勾选「相交」（原有「平行」「分叉」默认勾选状态取消），需要时可手动勾选，帮助与说明同步更新。1.0.4：修复线图层缺少坐标系时静默算错的问题并校验坐标转换；核心校验错误改为清晰的Processing提示（不再显示Python回溯）；字段下拉不再自动替选；模型器数值参数改用QGIS原生输入面板以支持表达式与上游引用，字段参数改用标准comboValue取值；传递Processing坐标转换上下文；保留输出类别参数克隆时的metadata；波瓣内命中与判定相交保持一致；经纬度固定按WGS84读取并修正180°UTM分带；网格索引改为按格哈希与环搜索以提升大数据性能，避免整体复制输入图层并支持仅保留输出记录；SHP输出给出字段截断提示；波瓣范围归一化到0～360°；兼容不同QGIS版本的QgsProcessingFeatureSourceDefinition.source类型并加强无GUI环境下的插件初始化保护。1.0.3：审计并清理冗余代码与依赖，移除旧版 Excel/命令行入口、未使用的旧类别布尔兼容参数及重复的字段转换代码，统一帮助与错误提示术语；判定规则、界面布局和输出字段结构不变。1.0.2：参数名称调整为选择数据、方向字段、最大范围、边界容差，并移除提取数据与线状图层面板中的两个仅选中要素复选框；1.0.1：提取数据图层、线状图层、输出要素三项改为标签与控件同行横向显示，算法与输出不变；1.0.0：由QGIS处理脚本转换为标准QGIS Python插件，通过Processing Provider注册算法；保留紧凑参数面板、右侧完整说明、输出类别复选框及纯矢量输出。

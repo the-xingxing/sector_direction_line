@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.zip
+dist/
+.idea/
+.vscode/
+*.qgz
+*.gpkg
+*.shp
+*.dbf
+*.shx
+*.prj
+*.cpg
