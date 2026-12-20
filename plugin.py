@@ -2,11 +2,11 @@
 """QGIS 插件生命周期：加载/卸载时注册/移除 Processing Provider。"""
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
 
-from . import fan_toward_line as core
-from .provider import SectorTowardLineProvider
+from . import sector_direction_line as core
+from .provider import SectorDirectionLineProvider
 
 
-class SectorTowardLinePlugin:
+class SectorDirectionLinePlugin:
     """标准 QGIS Python 插件类。"""
 
     def __init__(self, iface):
@@ -15,7 +15,7 @@ class SectorTowardLinePlugin:
 
     def initProcessing(self):
         if self.provider is None:
-            self.provider = SectorTowardLineProvider()
+            self.provider = SectorDirectionLineProvider()
             QgsApplication.processingRegistry().addProvider(self.provider)
 
     def initGui(self):
@@ -28,7 +28,7 @@ class SectorTowardLinePlugin:
             except Exception as exc:
                 QgsMessageLog.logMessage(
                     "紧凑面板安装失败，将使用 QGIS 原生对话框：%s" % exc,
-                    "sector_toward_line", Qgis.MessageLevel.Warning)
+                    "sector_direction_line", Qgis.MessageLevel.Warning)
 
     def unload(self):
         uninstall = getattr(core, "uninstall_compact_panel", None)

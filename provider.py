@@ -5,23 +5,23 @@ import os
 from qgis.core import QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
 
-from .sector_algorithm import SectorTowardLineAlgorithm
+from .sector_algorithm import SectorDirectionLineAlgorithm
 
 
-class SectorTowardLineProvider(QgsProcessingProvider):
-    """Provider id: sector_toward_line."""
+class SectorDirectionLineProvider(QgsProcessingProvider):
+    """Provider id: sector_direction_line."""
 
     def id(self):
-        return "sector_toward_line"
+        return "sector_direction_line"
 
     def name(self):
-        return "扇形朝向线状图层判定"
+        return "扇形方向线路判定"
 
     def longName(self):
-        return "扇形朝向线状图层判定"
+        return "扇形方向线路判定"
 
     def icon(self):
         return QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
 
     def loadAlgorithms(self):
-        self.addAlgorithm(SectorTowardLineAlgorithm())
+        self.addAlgorithm(SectorDirectionLineAlgorithm())

@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.0.7
+
+- 项目更名为「扇形方向线路判定」（Sector Direction Line）。
+- 插件目录、包名、核心模块名、插件/Provider/算法类名、Provider ID 与算法 ID 统一调整为 `sector_direction_line`。
+- 算法显示名称与帮助、README、元数据中的仓库链接同步更新；GitHub 仓库更名为 `sector_direction_line`。
+
 ## 1.0.6
 
 - 修复批处理对话框打开时崩溃的问题：批处理模式下图层源参数直接使用 QGIS 原生批处理面板，不再包紧凑行；批处理界面各参数不再重复显示标签。

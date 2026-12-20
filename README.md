@@ -1,6 +1,6 @@
-# 扇形朝向线状图层判定 — QGIS 插件
+# 扇形方向线路判定 — QGIS 插件（Sector Direction Line）
 
-版本 **1.0.6** · 适用于 QGIS 3.34–3.x（已在 QGIS 3.44.12 验证，含标准对话框、批处理与离屏界面回归）。
+版本 **1.0.7** · 适用于 QGIS 3.34–3.x（已在 QGIS 3.44.12 验证，含标准对话框、批处理与离屏界面回归）。
 
 根据「选择数据」中每个要素的经度、纬度、方向字段的值延伸射线，与线状图层比较，判定每条记录属于 **相交 / 平行 / 分叉**，并按勾选类别输出原字段加判定字段的新图层。
 
@@ -21,26 +21,26 @@
 
 ### 从 GitHub Releases 安装（推荐）
 
-1. 打开本仓库的 **Releases** 页面，下载最新附件 `sector_toward_line-1.0.6.zip`。
+1. 打开本仓库的 **Releases** 页面，下载最新附件 `sector_direction_line-1.0.7.zip`。
 2. 打开 QGIS → 插件 → 管理并安装插件 → **从 ZIP 安装**。
-3. 选择下载的 ZIP，安装后启用「扇形朝向线状图层判定」。
+3. 选择下载的 ZIP，安装后启用「扇形方向线路判定」。
 4. 重启 QGIS。
 
 ### 手动安装
 
-把整个 `sector_toward_line` 文件夹复制到 QGIS 配置目录的 `python\plugins` 下，例如：
+把整个 `sector_direction_line` 文件夹复制到 QGIS 配置目录的 `python\plugins` 下，例如：
 
 ```text
-%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\sector_toward_line
+%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\sector_direction_line
 ```
 
 然后在插件管理器中启用并重启 QGIS。
 
-本插件是此前 `processing\scripts` 中「扇形朝向线状图层筛选」处理脚本的标准插件版；算法 ID 为 `sector_toward_line:sector_toward_line`。
+本插件是此前 `processing\scripts` 中同名处理脚本的标准插件版；算法 ID 为 `sector_direction_line:sector_direction_line`。
 
 ## 使用
 
-处理 → 工具箱 → 搜索「提取数据射线与线状图层判定」，或搜索插件名「扇形朝向线状图层判定」。
+处理 → 工具箱 → 搜索「扇形方向线路判定」，或搜索插件名「扇形方向线路判定」。
 
 1. 选择数据（含扇形或站点；点、面或纯表均可）。
 2. 在各自下拉中手动选择经度、纬度、方向字段三个数值字段。
@@ -123,12 +123,12 @@
 仓库根目录同时是插件目录（`metadata.txt` 位于根目录）：
 
 ```text
-sector_toward_line/
+sector_direction_line/
 ├─ __init__.py               # QGIS 插件入口 classFactory
 ├─ plugin.py                 # 插件生命周期，注册/移除 Processing Provider
 ├─ provider.py               # Processing Provider 与图标
 ├─ sector_algorithm.py       # 处理算法、紧凑参数控件绑定与说明文本
-├─ fan_toward_line.py        # 射线判定核心、字段定义与紧凑参数控件
+├─ sector_direction_line.py        # 射线判定核心、字段定义与紧凑参数控件
 ├─ metadata.txt              # QGIS 插件元数据
 ├─ icon.svg                  # 插件图标
 ├─ README.md                 # 说明文档
@@ -146,24 +146,24 @@ sector_toward_line/
 2. 本地验证打包（Python 3 标准库即可）：
 
    ```powershell
-   python build_release.py --tag v1.0.6
+   python build_release.py --tag v1.0.7
    ```
 
-   生成 `dist/sector_toward_line-1.0.6.zip`，压缩包顶层目录为 `sector_toward_line/`，不包含 `__pycache__` 和开发文件。
+   生成 `dist/sector_direction_line-1.0.7.zip`，压缩包顶层目录为 `sector_direction_line/`，不包含 `__pycache__` 和开发文件。
 
 3. 提交代码、打标签并推送：
 
    ```powershell
    git add -A
-   git commit -m "Release v1.0.6"
-   git tag v1.0.6
+   git commit -m "Release v1.0.7"
+   git tag v1.0.7
    git push origin main
-   git push origin v1.0.6
+   git push origin v1.0.7
    ```
 
 4. 创建 GitHub Release 并上传 ZIP（二选一）：
-   - 网页：仓库 → Releases → Draft a new release → 选择标签 `v1.0.6`，上传 `dist/sector_toward_line-1.0.6.zip`；
-   - 命令行：`gh release create v1.0.6 dist/sector_toward_line-1.0.6.zip --title "v1.0.6" --notes-file CHANGELOG.md`。
+   - 网页：仓库 → Releases → Draft a new release → 选择标签 `v1.0.7`，上传 `dist/sector_direction_line-1.0.7.zip`；
+   - 命令行：`gh release create v1.0.7 dist/sector_direction_line-1.0.7.zip --title "v1.0.7" --notes-file CHANGELOG.md`。
 
 ## 更新日志
 

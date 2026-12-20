@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-r"""扇形朝向线状图层判定 — QGIS Processing 算法（标准插件版）。
+r"""扇形方向线路判定 — QGIS Processing 算法（标准插件版）。
 
 由 QGIS Python 插件通过 Processing Provider 注册；核心算法位于同包的
-fan_toward_line.py，所有依赖均随插件分发，可独立安装使用。
+sector_direction_line.py，所有依赖均随插件分发，可独立安装使用。
 """
 
 from qgis.core import (
@@ -14,10 +14,10 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QMetaType
 
-from . import fan_toward_line as core
+from . import sector_direction_line as core
 
 
-class SectorTowardLineAlgorithm(QgsProcessingAlgorithm):
+class SectorDirectionLineAlgorithm(QgsProcessingAlgorithm):
     EXTRACT = "EXTRACT"
     LINE = "LINE"
     LONFIELD = "LONFIELD"
@@ -75,10 +75,10 @@ class SectorTowardLineAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT, "输出要素", QgsProcessing.TypeVector))
 
     def name(self):
-        return "sector_toward_line"
+        return "sector_direction_line"
 
     def displayName(self):
-        return "提取数据射线与线状图层判定"
+        return "扇形方向线路判定"
 
     def group(self):
         return "扇形分析"
@@ -121,7 +121,7 @@ class SectorTowardLineAlgorithm(QgsProcessingAlgorithm):
 """
 
     def createInstance(self):
-        return SectorTowardLineAlgorithm()
+        return SectorDirectionLineAlgorithm()
 
     def processAlgorithm(self, parameters, context, feedback):
         extract_src = self.parameterAsSource(parameters, self.EXTRACT, context)

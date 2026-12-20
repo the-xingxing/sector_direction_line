@@ -101,7 +101,7 @@ try:
     # 紧凑面板：所有自绘参数都用「标签 + 控件」同一行的横向布局。
     # 用于对齐左侧标签的参考文字（面板中最长的参数名）。
     _LABEL_REF = "最大范围"
-    _SECTOR_ALGORITHM_ID = "sector_toward_line:sector_toward_line"
+    _SECTOR_ALGORITHM_ID = "sector_direction_line:sector_direction_line"
 
     def _compact_label(text):
         label = QLabel(text)
@@ -445,7 +445,7 @@ try:
         layout = page.layout() if page is not None else None
         if (page is None or layout is None
                 or widget.parentWidget() is not page
-                or page.objectName() == "sectorTowardLineOutputRow"):
+                or page.objectName() == "sectorDirectionLineOutputRow"):
             return
         # 只在仍由本面板的原纵向布局管理时重排，避免重复调用破坏布局。
         index = layout.indexOf(label)
@@ -454,7 +454,7 @@ try:
         layout.removeWidget(label)
         layout.removeWidget(widget)
         row = QWidget()
-        row.setObjectName("sectorTowardLineOutputRow")
+        row.setObjectName("sectorDirectionLineOutputRow")
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
         row_layout.setSpacing(8)
@@ -475,7 +475,7 @@ try:
 
         current = ParametersPanel.initWidgets
         # 兼容重载时上一模块实例遗留的包装方法：直接取其真实原始方法。
-        base = getattr(current, "_sector_toward_line_original", current)
+        base = getattr(current, "_sector_direction_line_original", current)
 
         def initWidgets(self):
             base(self)
@@ -486,7 +486,7 @@ try:
             except Exception:
                 pass
 
-        initWidgets._sector_toward_line_original = base
+        initWidgets._sector_direction_line_original = base
         ParametersPanel.initWidgets = initWidgets
         _PANEL_PATCH_WRAPPER = initWidgets
         _PANEL_PATCH_BASE = base

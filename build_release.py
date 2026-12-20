@@ -3,9 +3,9 @@
 
 用法：
     python build_release.py
-    python build_release.py --tag v1.0.6
+    python build_release.py --tag v1.0.7
 
-压缩包内顶层目录固定为 sector_toward_line/，不包含 __pycache__ 与仓库开发文件。
+压缩包内顶层目录固定为 sector_direction_line/，不包含 __pycache__ 与仓库开发文件。
 """
 from __future__ import annotations
 
@@ -15,13 +15,13 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PLUGIN_NAME = "sector_toward_line"
+PLUGIN_NAME = "sector_direction_line"
 PLUGIN_FILES = (
     "__init__.py",
     "plugin.py",
     "provider.py",
     "sector_algorithm.py",
-    "fan_toward_line.py",
+    "sector_direction_line.py",
     "metadata.txt",
     "icon.svg",
     "README.md",
@@ -38,7 +38,7 @@ def read_version() -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="打包 QGIS 插件 ZIP")
-    parser.add_argument("--tag", default="", help="GitHub 标签（如 v1.0.6），需与 metadata.txt 版本一致")
+    parser.add_argument("--tag", default="", help="GitHub 标签（如 v1.0.7），需与 metadata.txt 版本一致")
     parser.add_argument("--out", default="dist", help="输出目录（默认 dist）")
     args = parser.parse_args()
 
