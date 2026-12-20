@@ -135,8 +135,7 @@ sector_toward_line/
 ├─ CHANGELOG.md              # 更新日志
 ├─ LICENSE                   # MIT 许可
 ├─ build_release.py          # 生成本地 Release ZIP
-├─ .gitignore
-└─ .github/workflows/release.yml
+└─ .gitignore
 ```
 
 ## 开发与发布
@@ -152,8 +151,19 @@ sector_toward_line/
 
    生成 `dist/sector_toward_line-1.0.6.zip`，压缩包顶层目录为 `sector_toward_line/`，不包含 `__pycache__` 和开发文件。
 
-3. 提交代码并推送标签 `v1.0.6`，GitHub Actions 会自动做语法检查、打包并创建 Release。
-4. 创建 GitHub 仓库后，取消 `metadata.txt` 中 `homepage`、`tracker`、`repository` 三行注释并填写实际地址。
+3. 提交代码、打标签并推送：
+
+   ```powershell
+   git add -A
+   git commit -m "Release v1.0.6"
+   git tag v1.0.6
+   git push origin main
+   git push origin v1.0.6
+   ```
+
+4. 创建 GitHub Release 并上传 ZIP（二选一）：
+   - 网页：仓库 → Releases → Draft a new release → 选择标签 `v1.0.6`，上传 `dist/sector_toward_line-1.0.6.zip`；
+   - 命令行：`gh release create v1.0.6 dist/sector_toward_line-1.0.6.zip --title "v1.0.6" --notes-file CHANGELOG.md`。
 
 ## 更新日志
 
