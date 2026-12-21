@@ -5,10 +5,10 @@
 思路：
 1. 每个要素以经度、纬度（投影后）为起点，按方向字段生成射线；方向字段两侧按
    「边界容差」展开成极窄波瓣；要素自身的面几何（扇形仅为呈现效果）不参与计算。
-2. 射线在最大距离内与线状图层相交 -> 相交（取最近的相交线）。
-3. 未相交，且阈值内存在与射线走向夹角 ≤ 平行阈值的线 -> 平行。
-4. 未相交、不平行，且阈值内存在线路 -> 分叉（射线与线路背离）。
-5. 阈值内无线路 -> 远距离(不取)；线图层无有效线段 -> 方向内无线；坐标/方向字段缺失或非法 -> 数据无效。
+2. 先按要素点到线状图层的最短距离 ≤ 最大距离筛选候选线段；候选线段与射线（含边界容差）相交 -> 相交（取最近的相交线）。
+3. 未相交，且候选线段中某条线路的走向与射线夹角 ≤ 平行阈值 -> 平行。
+4. 未相交、不平行，但存在候选线段 -> 分叉（射线与线路背离）。
+5. 最大距离内无候选线段 -> 远距离(不取)；线图层无有效线段 -> 方向内无线；坐标/方向字段缺失或非法 -> 数据无效。
 
 本模块只提供 QGIS 处理插件的判定逻辑与结果字段，由算法写入 Processing 输出图层。
 """
@@ -1048,22 +1048,11 @@ def _nearest_combined(grid, px, py):
     return d, nm, math.degrees(math.atan2(qx, qy)) % 360.0, int(seg)
 
 
-def _cone_combined(grid, px, py, lo_deg, hi_deg):
-    """一次检索覆盖全部线路的圆锥裁剪；返回 {线路名: (t, seg, qx, qy)}。
-    直接收集全部与波瓣相交格子里的线段，一次向量化裁剪后按线路归并（每条线路取最近命中）。"""
-    cells = _wedge_cells(grid, px, py, lo_deg, hi_deg)
-    if len(cells) == 0:
+def _collect_cone_hits(grid, ids, d, qx, qy, mask):
+    """从命中掩码中按线路归并，取每条线路最近的波瓣命中。"""
+    if not mask.any():
         return {}
-    ids = _gather_segments(grid, cells)
-    if len(ids) == 0:
-        return {}
-    G = dict(ax=grid["ax"][ids], ay=grid["ay"][ids], ex=grid["ex"][ids],
-             ey=grid["ey"][ids], e2=grid["e2"][ids])
-    d, qx, qy, _ex, _ey = _clip_cone(G, px, py, lo_deg, hi_deg)
-    fin = np.isfinite(d)
-    if not fin.any():
-        return {}
-    D = d[fin]; IDS = ids[fin]; QX = qx[fin]; QY = qy[fin]
+    D = d[mask]; IDS = ids[mask]; QX = qx[mask]; QY = qy[mask]
     LID = grid["lid"][IDS]
     # 按（线路编号, 距离）排序，每条线路的第一条即最近命中
     order2 = np.lexsort((D, LID))
@@ -1077,10 +1066,36 @@ def _cone_combined(grid, px, py, lo_deg, hi_deg):
     return out
 
 
-def _near_lines(grid, px, py, max_dist):
-    """返回点到线最短距离 ≤ max_dist 的每条线路最近点：{线路名: (dist, seg)}。"""
+def _cone_combined(grid, px, py, lo_deg, hi_deg, cand_ids=None):
+    """一次检索覆盖全部线路的圆锥裁剪；返回 (全部命中, 仅候选线段命中)。
+    cand_ids 为点到线最短距离 ≤ 最大距离的候选线段编号；只对这些线段统计相交命中，
+    避免同名线组中远处线段被误判为相交。"""
+    cells = _wedge_cells(grid, px, py, lo_deg, hi_deg)
+    if len(cells) == 0:
+        return {}, {}
+    ids = _gather_segments(grid, cells)
+    if len(ids) == 0:
+        return {}, {}
+    G = dict(ax=grid["ax"][ids], ay=grid["ay"][ids], ex=grid["ex"][ids],
+             ey=grid["ey"][ids], e2=grid["e2"][ids])
+    d, qx, qy, _ex, _ey = _clip_cone(G, px, py, lo_deg, hi_deg)
+    fin = np.isfinite(d)
+    if not fin.any():
+        return {}, {}
+    out_all = _collect_cone_hits(grid, ids, d, qx, qy, fin)
+    if cand_ids is None:
+        return out_all, {}
+    cfin = fin & np.isin(ids, cand_ids)
+    out_cand = _collect_cone_hits(grid, ids, d, qx, qy, cfin)
+    return out_all, out_cand
+
+
+def _near_candidates(grid, px, py, max_dist):
+    """返回 (near_per, cand_ids)：
+    near_per 为点到线最短距离 ≤ max_dist 的每条线路最近点 {线路名: (dist, seg)}；
+    cand_ids 为这些候选线路中距站点最短距离 ≤ max_dist 的线段编号。"""
     if max_dist < 0:
-        return {}
+        return {}, np.empty(0, dtype=np.int64)
     C = float(grid["cell_size"])
     ix0 = int(math.floor((px - max_dist - grid["x0"]) / C)) - 1
     ix1 = int(math.floor((px + max_dist - grid["x0"]) / C)) + 1
@@ -1088,13 +1103,13 @@ def _near_lines(grid, px, py, max_dist):
     iy1 = int(math.floor((py + max_dist - grid["y0"]) / C)) + 1
     cells = _cells_in_index_box(grid, ix0, ix1, iy0, iy1)
     if len(cells) == 0:
-        return {}
+        return {}, np.empty(0, dtype=np.int64)
     cells = cells[_cell_dist(grid, px, py, cells) <= max_dist]
     if len(cells) == 0:
-        return {}
+        return {}, np.empty(0, dtype=np.int64)
     ids = np.unique(_gather_segments(grid, cells))
     if len(ids) == 0:
-        return {}
+        return {}, np.empty(0, dtype=np.int64)
     ax = grid["ax"][ids]; ay = grid["ay"][ids]
     ex = grid["ex"][ids]; ey = grid["ey"][ids]; e2 = grid["e2"][ids]
     ux = ax - px; uy = ay - py
@@ -1102,15 +1117,19 @@ def _near_lines(grid, px, py, max_dist):
     qx = ux + s * ex
     qy = uy + s * ey
     d = np.hypot(qx, qy)
-    lid = grid["lid"][ids]
+    keep = d <= max_dist
+    if not keep.any():
+        return {}, np.empty(0, dtype=np.int64)
+    cand_ids = ids[keep]
+    cand_d = d[keep]
+    cand_lid = grid["lid"][cand_ids]
     out = {}
-    for li in np.unique(lid):
-        m = lid == li
-        dm = d[m]
+    for li in np.unique(cand_lid):
+        m = cand_lid == li
+        dm = cand_d[m]
         k = int(np.argmin(dm))
-        if dm[k] <= max_dist:
-            out[grid["names"][int(li)]] = (float(dm[k]), int(ids[m][k]))
-    return out
+        out[grid["names"][int(li)]] = (float(dm[k]), int(cand_ids[m][k]))
+    return out, cand_ids
 
 
 def _ray_line_angle(grid, seg, az):
@@ -1324,13 +1343,14 @@ def classify_fans(
                     if nbear_grid is not None:
                         nbear = (nbear_grid + conv) % 360.0
                         diff = ((nbear - az + 180.0) % 360.0) - 180.0
-                    per = _cone_combined(grid, px, py, gaz - cone_tol, gaz + cone_tol)
+                    # 最大距离按“要素点到线路的最短距离”筛选候选线路/线段，
+                    # 再在这些候选线段中按方向角射线/波瓣判定相交、平行或分叉。
+                    near_per, cand_ids = _near_candidates(grid, px, py, max_dist)
+                    per, per_T = _cone_combined(
+                        grid, px, py, gaz - cone_tol, gaz + cone_tol, cand_ids)
                     hit_lines_all = [nm for nm, v in sorted(per.items(), key=lambda kv: kv[1][0])]
-                    # 最大距离按“要素点到线路的最短距离”筛选候选线路，
-                    # 再在这些候选线路中按方向角射线/波瓣判定相交、平行或分叉。
-                    near_per = _near_lines(grid, px, py, max_dist)
-                    hit_lines_T = [nm for nm in hit_lines_all if nm in near_per]
-                    # 波瓣内是否有候选线路命中，与判定为「相交」保持一致
+                    hit_lines_T = [nm for nm, v in sorted(per_T.items(), key=lambda kv: kv[1][0])]
+                    # 波瓣内是否有候选线段命中，与判定为「相交」保持一致
                     inbeam = bool(hit_lines_T)
                     par_lines = []
                     for nm, (d_near, seg_near) in near_per.items():
@@ -1341,7 +1361,7 @@ def classify_fans(
                     if hit_lines_T:
                         judge = "相交"
                         cnm = hit_lines_T[0]
-                        ct, cseg, _cqx, _cqy = per[cnm]
+                        ct, cseg, _cqx, _cqy = per_T[cnm]
                         best_line = cnm; t = float(ct)
                         da = _ray_line_angle(grid, cseg, gaz)
                         why = "方向角射线与线路 %s 相交（射线距离 %.1f 米，最短距离 %.1f 米）" % (

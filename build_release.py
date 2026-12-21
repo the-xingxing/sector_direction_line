@@ -3,7 +3,7 @@
 
 用法：
     python build_release.py
-    python build_release.py --tag v1.1.1
+    python build_release.py --tag v1.1.2
 
 压缩包内顶层目录固定为 sector_direction_line/，不包含 __pycache__ 与仓库开发文件。
 """
@@ -38,7 +38,7 @@ def read_version() -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="打包 QGIS 插件 ZIP")
-    parser.add_argument("--tag", default="", help="GitHub 标签（如 v1.0.7），需与 metadata.txt 版本一致")
+    parser.add_argument("--tag", default="", help="GitHub 标签（如 v1.1.2），需与 metadata.txt 版本一致")
     parser.add_argument("--out", default="dist", help="输出目录（默认 dist）")
     args = parser.parse_args()
 
