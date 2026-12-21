@@ -39,13 +39,10 @@ _FAST_INSERT = _enum_member(QgsFeatureSink, "Flag", "FastInsert")
 def _make_field(name, typ):
     """按 QGIS 版本选用 QgsField 接受的字段类型枚举。"""
     meta_name, variant_name = _FIELD_TYPE_NAMES[typ]
-    candidates = []
-    if hasattr(QMetaType, "Type"):
-        candidates.append(getattr(QMetaType.Type, meta_name, None))
-    if hasattr(QVariant, "Type"):
-        candidates.append(getattr(QVariant.Type, variant_name, None))
-    else:
-        candidates.append(getattr(QVariant, variant_name, None))
+    candidates = (
+        getattr(getattr(QMetaType, "Type", None), meta_name, None),
+        getattr(getattr(QVariant, "Type", QVariant), variant_name, None),
+    )
     last_error = None
     for field_type in candidates:
         if field_type is None:
@@ -234,21 +231,19 @@ class SectorDirectionLineAlgorithm(QgsProcessingAlgorithm):
         if str(dest_id).lower().endswith(".shp"):
             feedback.pushWarning("SHP 字段名受 DBF 10 字节限制会被截断或重命名，建议改用 GPKG 格式。")
 
-        base = len(src_fields)
         kept = 0
         for f in extract_src.getFeatures():
             r = by_fid.get(f.id())
-            if r is None or r.get("selected") != "是":
+            if r is None:
                 continue
             if feedback.isCanceled():
                 raise QgsProcessingException("处理已取消")
+            # 整表取值：一次 setAttributes 替代逐列 setAttribute，减少绑定调用开销
+            attrs = f.attributes()
+            attrs.extend(core.export_values(r))
             feat = QgsFeature(out_fields)
-            feat.setGeometry(QgsGeometry(f.geometry()))
-            for i in range(base):
-                feat.setAttribute(i, f.attribute(i))
-            for j, v in enumerate(core.export_values(r)):
-                if v is not None:
-                    feat.setAttribute(base + j, v)
+            feat.setGeometry(f.geometry())
+            feat.setAttributes(attrs)
             sink.addFeature(feat, _FAST_INSERT)
             kept += 1
 

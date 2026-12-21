@@ -103,11 +103,19 @@ try:
     _LABEL_REF = "最大距离"
     _SECTOR_ALGORITHM_ID = "sector_direction_line:sector_direction_line"
 
+    def _label_width(label):
+        return max(int(label.fontMetrics().horizontalAdvance(_LABEL_REF)) + 12, 84)
+
     def _compact_label(text):
         label = QLabel(text)
-        width = max(int(label.fontMetrics().horizontalAdvance(_LABEL_REF)) + 12, 84)
-        label.setMinimumWidth(width)
+        label.setMinimumWidth(_label_width(label))
         return label
+
+    def _make_line_edit(wrapper):
+        edit = QLineEdit()
+        edit.textChanged.connect(
+            lambda *_a: wrapper.widgetValueHasChanged.emit(wrapper))
+        return edit
 
     def _compact_row(description, control):
         box = QWidget()
@@ -128,6 +136,9 @@ try:
         label.setVisible(False)
         return label
 
+    def _dialog_label(dialog_type):
+        return None if dialog_type == DIALOG_BATCH else _placeholder_label()
+
     class CompactFeatureSourceWidgetWrapper(FeatureSourceWidgetWrapper):
         """图层源参数：标签在左、QGIS 原生图层选择控件在右，同一行显示。"""
 
@@ -146,10 +157,8 @@ try:
             return _compact_row(self.parameterDefinition().description(), inner)
 
         def createLabel(self):
-            if self.dialogType == DIALOG_BATCH:
-                return None
             # 面板只保留紧凑行；隐藏占位标签避免标签另占一层。
-            return _placeholder_label()
+            return _dialog_label(self.dialogType)
 
     class OutputCatsWidgetWrapper(WidgetWrapper):
         """输出类别：标签 + 相交 / 平行 / 分叉三个复选框，同一行横向排列。"""
@@ -159,22 +168,13 @@ try:
             self._edit = None
             if self.dialogType == DIALOG_BATCH:
                 # 批处理表格列头已带参数名，直接返回输入框避免重复标签。
-                self._edit = QLineEdit()
-                self._edit.textChanged.connect(
-                    lambda *_a: self.widgetValueHasChanged.emit(self))
+                self._edit = _make_line_edit(self)
                 return self._edit
-            box = QWidget()
-            lay = QHBoxLayout(box)
-            lay.setContentsMargins(0, 0, 0, 0)
-            lay.setSpacing(8)
-            lay.addWidget(_compact_label(self.parameterDefinition().description()))
+            description = self.parameterDefinition().description()
             if self.dialogType != DIALOG_STANDARD:
                 # 模型器：用可编辑文本框输入逗号分隔的类别。
-                self._edit = QLineEdit()
-                self._edit.textChanged.connect(
-                    lambda *_a: self.widgetValueHasChanged.emit(self))
-                lay.addWidget(self._edit, 1)
-                return box
+                self._edit = _make_line_edit(self)
+                return _compact_row(description, self._edit)
             inner = QWidget()
             row = QHBoxLayout(inner)
             row.setContentsMargins(0, 0, 0, 0)
@@ -187,8 +187,7 @@ try:
                 row.addWidget(cb)
                 self._checks[cat] = cb
             row.addStretch(1)
-            lay.addWidget(inner, 1)
-            return box
+            return _compact_row(description, inner)
 
         def setValue(self, value):
             if self._edit is not None:
@@ -208,10 +207,8 @@ try:
             return ",".join(cat for cat in _CAT_ORDER if self._checks[cat].isChecked())
 
         def createLabel(self):
-            if self.dialogType == DIALOG_BATCH:
-                return None
             # 真正的标签在紧凑行内部，返回隐藏占位避免再占一行。
-            return _placeholder_label()
+            return _dialog_label(self.dialogType)
 
     class CompactNumberWidgetWrapper(WidgetWrapper):
         """数值参数：标签在左，带上下调节箭头的数值框在右，同一行显示。"""
@@ -219,7 +216,6 @@ try:
         def createWidget(self, decimals=2, step=1.0):
             param = self.parameterDefinition()
             self._spin = None
-            self._edit = None
             self._modeler_panel = None
             if self.dialogType == DIALOG_MODELER:
                 # 模型器：复用 QGIS 原生输入面板，支持表达式、模型参数与上游输出引用。
@@ -229,23 +225,12 @@ try:
                     lambda *_a: self.widgetValueHasChanged.emit(self))
                 self._modeler_panel = panel
                 return _compact_row(param.description(), panel)
-            if self.dialogType not in (DIALOG_STANDARD, DIALOG_BATCH):
-                edit = QLineEdit()
-                edit.textChanged.connect(
-                    lambda *_a: self.widgetValueHasChanged.emit(self))
-                self._edit = edit
-                return _compact_row(param.description(), edit)
             spin = QgsDoubleSpinBox()
             spin.setDecimals(int(decimals))
             try:
-                if param.maximum() is not None:
-                    spin.setMaximum(float(param.maximum()))
-                else:
-                    spin.setMaximum(1e12)
-                if param.minimum() is not None:
-                    spin.setMinimum(float(param.minimum()))
-                else:
-                    spin.setMinimum(-1e12)
+                max_v, min_v = param.maximum(), param.minimum()
+                spin.setMaximum(1e12 if max_v is None else float(max_v))
+                spin.setMinimum(-1e12 if min_v is None else float(min_v))
             except (AttributeError, TypeError, ValueError):
                 spin.setMaximum(1e12)
                 spin.setMinimum(0.0)
@@ -273,26 +258,16 @@ try:
                     self._spin.setValue(float(value))
                 except (TypeError, ValueError):
                     pass
-            elif self._edit is not None:
-                self._edit.setText(str(value))
 
         def value(self):
             if self._modeler_panel is not None:
                 return self._modeler_panel.getValue()
             if self._spin is not None:
                 return float(self._spin.value())
-            if self._edit is not None:
-                text = self._edit.text().strip()
-                try:
-                    return float(text)
-                except ValueError:
-                    return text
             return None
 
         def createLabel(self):
-            if self.dialogType == DIALOG_BATCH:
-                return None
-            return _placeholder_label()
+            return _dialog_label(self.dialogType)
 
     class CompactFieldWidgetWrapper(WidgetWrapper):
         """字段参数：标签在左、数值型字段下拉在右，同一行显示；随选择数据联动刷新。"""
@@ -311,14 +286,8 @@ try:
                 # 始终允许空值，避免自动替选第一个数值字段；由用户显式选择。
                 if hasattr(combo, "setAllowEmptyFieldName"):
                     combo.setAllowEmptyFieldName(True)
-                dt = param.dataType()
-                if dt == QgsProcessingParameterField.DataType.Numeric:
+                if param.dataType() == QgsProcessingParameterField.DataType.Numeric:
                     combo.setFilters(QgsFieldProxyModel.Filter.Numeric)
-                elif dt == QgsProcessingParameterField.DataType.String:
-                    combo.setFilters(QgsFieldProxyModel.Filter.String)
-                elif dt == QgsProcessingParameterField.DataType.DateTime:
-                    combo.setFilters(QgsFieldProxyModel.Filter.Date
-                                     | QgsFieldProxyModel.Filter.Time)
                 combo.fieldChanged.connect(
                     lambda *_a: self.widgetValueHasChanged.emit(self))
             else:
@@ -340,9 +309,7 @@ try:
             return _compact_row(param.description(), combo)
 
         def createLabel(self):
-            if self.dialogType == DIALOG_BATCH:
-                return None
-            return _placeholder_label()
+            return _dialog_label(self.dialogType)
 
         def postInitialize(self, wrappers):
             parent_name = self.parameterDefinition().parentLayerParameterName()
@@ -460,8 +427,7 @@ try:
         row_layout.setContentsMargins(0, 0, 0, 0)
         row_layout.setSpacing(8)
         # 复用原生标签对象，保留 QGIS 对标签的启用/禁用管理。
-        ref_width = max(int(label.fontMetrics().horizontalAdvance(_LABEL_REF)) + 12, 84)
-        label.setMinimumWidth(ref_width)
+        label.setMinimumWidth(_label_width(label))
         label.setBuddy(widget)
         row_layout.addWidget(label)
         row_layout.addWidget(widget, 1)
@@ -515,21 +481,6 @@ except ImportError:  # 无 Processing GUI（如 qgis_process 命令行）时无�
 # --------------------------------------------------------------------------- #
 # QGIS 导入（延迟导入，便于单元测试只测纯函数）
 # --------------------------------------------------------------------------- #
-def _qgis_api():
-    from qgis.core import (
-        QgsCoordinateReferenceSystem,
-        QgsCoordinateTransform,
-        QgsDistanceArea,
-        QgsPointXY,
-        QgsProject,
-    )
-    return dict(
-        CRS=QgsCoordinateReferenceSystem,
-        CT=QgsCoordinateTransform,
-        Pt=QgsPointXY,
-        Proj=QgsProject,
-        DA=QgsDistanceArea,
-    )
 
 
 # --------------------------------------------------------------------------- #
@@ -570,21 +521,17 @@ def _pick_field(field_names, hints):
 def _detect_line_name_field(field_names):
     """识别线状图层的线路名字段；排除长度/编号/代码等明显非名称字段。"""
     normed = [(fn, _norm_field(fn)) for fn in field_names]
-    for hint in _LINE_HINTS:
-        h = _norm_field(hint)
-        for fn, nm in normed:
-            if nm == h:
-                return fn
-    for hint in _LINE_HINTS:
-        h = _norm_field(hint)
-        if len(h) < 2:
-            continue
-        for fn, nm in normed:
-            if h not in nm:
+    for exact_only in (True, False):
+        for hint in _LINE_HINTS:
+            h = _norm_field(hint)
+            if not exact_only and len(h) < 2:
                 continue
-            if any(ex in nm for ex in _LINE_NAME_EXCLUDE):
-                continue
-            return fn
+            for fn, nm in normed:
+                if exact_only:
+                    if nm == h:
+                        return fn
+                elif h in nm and not any(ex in nm for ex in _LINE_NAME_EXCLUDE):
+                    return fn
     return ""
 
 
@@ -668,8 +615,8 @@ def _segments_of_layer(layer, tr, line_name_field, feedback=None):
     from qgis.core import QgsGeometry, QgsWkbTypes, QgsCsException
     if not tr.isValid():
         raise ValueError("线状图层的坐标系转换无效，无法读取线状图层")
-    field_names = [fld.name() for fld in layer.fields()]
-    use_name = bool(line_name_field) and line_name_field in field_names
+    name_idx = (layer.fields().indexFromName(line_name_field)
+                if line_name_field else -1)
     groups = collections.defaultdict(list)
     skipped = 0
     for idx, f in enumerate(layer.getFeatures()):
@@ -687,7 +634,8 @@ def _segments_of_layer(layer, tr, line_name_field, feedback=None):
         if err != 0 or g.isNull() or g.isEmpty():
             skipped += 1
             continue
-        nm = str(f[line_name_field]) if use_name and f[line_name_field] not in (None, "") else "线"
+        val = f[name_idx] if name_idx >= 0 else None
+        nm = "线" if val in (None, "") else str(val)
         parts = _line_parts_of_geometry(g, QgsWkbTypes)
         added = 0
         for part in parts:
@@ -716,7 +664,7 @@ def _segments_of_layer(layer, tr, line_name_field, feedback=None):
 
 def _clip_cone(G, px, py, lo_deg, hi_deg):
     """把线段裁剪进以站点为顶点、角度 [lo,hi] 的圆锥（绝对方位角）。
-    返回 (d, qx, qy, ex, ey)，d=最近距离（不在锥内为 inf）。"""
+    返回 (d, qx, qy)，d=最近距离（不在锥内为 inf）。"""
     lo = math.radians(lo_deg)
     hi = math.radians(hi_deg)
     clo, slo = math.cos(lo), math.sin(lo)
@@ -731,11 +679,14 @@ def _clip_cone(G, px, py, lo_deg, hi_deg):
                    (uy * shi - ux * chi, EY * shi - EX * chi)):
         pos = ce > 1e-12
         neg = ce < -1e-12
-        s0 = np.where(pos, np.maximum(s0, -ca / np.where(pos, ce, 1.0)), s0)
-        s1 = np.where(neg, np.minimum(s1, -ca / np.where(neg, ce, -1.0)), s1)
-        bad = (np.abs(ce) <= 1e-12) & (ca < 0)
-        s0 = np.where(bad, 2.0, s0)
-        s1 = np.where(bad, -2.0, s1)
+        nonzero = pos | neg
+        t = -ca / np.where(nonzero, ce, 1.0)
+        s0 = np.where(pos, np.maximum(s0, t), s0)
+        s1 = np.where(neg, np.minimum(s1, t), s1)
+        bad = ~nonzero & (ca < 0)
+        if bad.any():
+            s0 = np.where(bad, 2.0, s0)
+            s1 = np.where(bad, -2.0, s1)
     ok = s0 <= s1 + 1e-12
     sstar = -(ux * EX + uy * EY) / np.where(E2 > 1e-12, E2, 1.0)
     sc = np.clip(sstar, s0, s1)
@@ -743,7 +694,7 @@ def _clip_cone(G, px, py, lo_deg, hi_deg):
     qy = uy + sc * EY
     d = np.hypot(qx, qy)
     d = np.where(ok, d, np.inf)
-    return d, qx, qy, EX, EY
+    return d, qx, qy
 
 
 # --------------------------------------------------------------------------- #
@@ -785,14 +736,29 @@ def _build_grid(ax, ay, ex, ey, e2, cell_size, x0, y0):
     ptr = np.append(grp_start, len(cx)).astype(np.int64)
     xmin = x0 + cell_ix * cell_size
     ymin = y0 + cell_iy * cell_size
+    xmax = xmin + cell_size
+    ymax = ymin + cell_size
+    cix0, cix1 = int(cell_ix.min()), int(cell_ix.max())
+    ciy0, ciy1 = int(cell_iy.min()), int(cell_iy.max())
+    nx_full = cix1 - cix0 + 1
+    ny_full = ciy1 - ciy0 + 1
+    dense = None
+    if nx_full * ny_full <= _MAX_DENSE_GRID_CELLS:
+        dense = np.full((ny_full, nx_full), -1, dtype=np.int32)
+        dense[cell_iy - ciy0, cell_ix - cix0] = np.arange(len(cell_ix), dtype=np.int32)
     pairs = list(zip(cell_ix.tolist(), cell_iy.tolist()))
     return dict(
         ax=ax, ay=ay, ex=ex, ey=ey, e2=np.asarray(e2, dtype=np.float64),
         cell_size=float(cell_size),
         x0=float(x0), y0=float(y0),
-        xmin=xmin, xmax=xmin + cell_size, ymin=ymin, ymax=ymin + cell_size,
+        xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax,
+        cx=(xmin + xmax) * 0.5, cy=(ymin + ymax) * 0.5,
+        bounds=(float(xmin.min()), float(xmax.max()),
+                float(ymin.min()), float(ymax.max())),
         ptr=ptr, segs=seg_id.astype(np.int64),
         cell_ix=cell_ix, cell_iy=cell_iy,
+        cix0=cix0, cix1=cix1, ciy0=ciy0, ciy1=ciy1,
+        nx_full=nx_full, ny_full=ny_full, dense_lookup=dense,
         cell_map={k: i for i, k in enumerate(pairs)},
     )
 
@@ -802,10 +768,39 @@ def _cells_in_index_box(grid, ix0, ix1, iy0, iy1):
     ix0, ix1, iy0, iy1 = int(ix0), int(ix1), int(iy0), int(iy1)
     if ix0 > ix1 or iy0 > iy1:
         return np.empty(0, dtype=np.int64)
+    lookup = grid["dense_lookup"]
+    if lookup is not None:
+        x0 = ix0 - grid["cix0"]
+        y0 = iy0 - grid["ciy0"]
+        x1 = ix1 - grid["cix0"]
+        y1 = iy1 - grid["ciy0"]
+        if x0 < 0:
+            x0 = 0
+        if y0 < 0:
+            y0 = 0
+        nx, ny = grid["nx_full"], grid["ny_full"]
+        if x1 >= nx:
+            x1 = nx - 1
+        if y1 >= ny:
+            y1 = ny - 1
+        if x0 > x1 or y0 > y1:
+            return np.empty(0, dtype=np.int64)
+        sub = lookup[y0:y1 + 1, x0:x1 + 1]
+        return sub[sub >= 0].astype(np.int64)
+    if ix0 < grid["cix0"]:
+        ix0 = grid["cix0"]
+    if ix1 > grid["cix1"]:
+        ix1 = grid["cix1"]
+    if iy0 < grid["ciy0"]:
+        iy0 = grid["ciy0"]
+    if iy1 > grid["ciy1"]:
+        iy1 = grid["ciy1"]
+    if ix0 > ix1 or iy0 > iy1:
+        return np.empty(0, dtype=np.int64)
     area = (ix1 - ix0 + 1) * (iy1 - iy0 + 1)
-    ncell = len(grid["cell_map"])
+    cmap = grid["cell_map"]
+    ncell = len(cmap)
     if area <= 4096 or area * 4 < ncell:
-        cmap = grid["cell_map"]
         found = []
         for iy in range(iy0, iy1 + 1):
             for ix in range(ix0, ix1 + 1):
@@ -835,14 +830,10 @@ def _cell_dist(grid, px, py, cells=None):
 
 def _gather_segments(grid, cells):
     """向量化收集若干格子内的线段编号（不逐格 Python 循环）。"""
-    ptr = grid["ptr"]
-    segs = grid["segs"]
+    ptr, segs = grid["ptr"], grid["segs"]
     cells = np.asarray(cells, dtype=np.int64)
     if len(cells) == 0:
         return np.empty(0, dtype=np.int64)
-    if len(cells) == 1:
-        c = int(cells[0])
-        return segs[ptr[c]:ptr[c + 1]]
     starts = ptr[cells]
     counts = ptr[cells + 1] - starts
     total = int(counts.sum())
@@ -851,6 +842,28 @@ def _gather_segments(grid, cells):
     off = np.cumsum(counts) - counts
     idx = np.repeat(starts, counts) + (np.arange(total, dtype=np.int64) - np.repeat(off, counts))
     return segs[idx]
+
+
+def _nearest_in_ids(grid, ids, px, py, best=float("inf")):
+    """在一组线段编号中找距站点最近的点。
+    返回 (distance, seg_index, qx, qy)，未优于 best 时返回 (best, -1, 0, 0)。"""
+    if len(ids) == 0:
+        return best, -1, 0.0, 0.0
+    ax = grid["ax"][ids]
+    ay = grid["ay"][ids]
+    ex = grid["ex"][ids]
+    ey = grid["ey"][ids]
+    e2 = grid["e2"][ids]
+    ux = ax - px
+    uy = ay - py
+    s = np.clip(-(ux * ex + uy * ey) / np.where(e2 > 1e-12, e2, 1.0), 0.0, 1.0)
+    qx = ux + s * ex
+    qy = uy + s * ey
+    d = np.hypot(qx, qy)
+    k = int(np.argmin(d))
+    if d[k] < best:
+        return float(d[k]), int(ids[k]), float(qx[k]), float(qy[k])
+    return best, -1, 0.0, 0.0
 
 
 def _nearest_idx_global(grid, px, py):
@@ -870,24 +883,9 @@ def _nearest_idx_global(grid, px, py):
         if j <= i:
             j = i + 1
         ids = _gather_segments(grid, order[i:j])
-        if len(ids):
-            ax = grid["ax"][ids]
-            ay = grid["ay"][ids]
-            ex = grid["ex"][ids]
-            ey = grid["ey"][ids]
-            e2 = grid["e2"][ids]
-            ux = ax - px
-            uy = ay - py
-            s = np.clip(-(ux * ex + uy * ey) / np.where(e2 > 1e-12, e2, 1.0), 0.0, 1.0)
-            qx = ux + s * ex
-            qy = uy + s * ey
-            d = np.hypot(qx, qy)
-            k = int(np.argmin(d))
-            if d[k] < best:
-                best = float(d[k])
-                best_seg = int(ids[k])
-                best_qx = float(qx[k])
-                best_qy = float(qy[k])
+        dist, seg, qx, qy = _nearest_in_ids(grid, ids, px, py, best)
+        if seg >= 0:
+            best, best_seg, best_qx, best_qy = dist, seg, qx, qy
         i = j
     return best, best_seg, best_qx, best_qy
 
@@ -917,24 +915,9 @@ def _nearest_idx(grid, px, py):
         cells = [cmap[k] for k in keys if k in cmap]
         if cells:
             ids = _gather_segments(grid, np.asarray(cells, dtype=np.int64))
-            if len(ids):
-                ax = grid["ax"][ids]
-                ay = grid["ay"][ids]
-                ex = grid["ex"][ids]
-                ey = grid["ey"][ids]
-                e2 = grid["e2"][ids]
-                ux = ax - px
-                uy = ay - py
-                s = np.clip(-(ux * ex + uy * ey) / np.where(e2 > 1e-12, e2, 1.0), 0.0, 1.0)
-                qx = ux + s * ex
-                qy = uy + s * ey
-                d = np.hypot(qx, qy)
-                k = int(np.argmin(d))
-                if d[k] < best:
-                    best = float(d[k])
-                    best_seg = int(ids[k])
-                    best_qx = float(qx[k])
-                    best_qy = float(qy[k])
+            dist, seg, qx, qy = _nearest_in_ids(grid, ids, px, py, best)
+            if seg >= 0:
+                best, best_seg, best_qx, best_qy = dist, seg, qx, qy
         # 第 r+1 环的格子到站点距离必然大于 r*C；best 不大于 r*C 时不可能再变近
         if math.isfinite(best) and best <= r * C:
             return best, best_seg, best_qx, best_qy
@@ -949,12 +932,9 @@ def _wedge_cells(grid, px, py, lo_deg, hi_deg):
     sin_lo, cos_lo = math.sin(lo), math.cos(lo)
     sin_hi, cos_hi = math.sin(hi), math.cos(hi)
     C = float(grid["cell_size"])
-    xmin_g = float(grid["xmin"].min())
-    xmax_g = float(grid["xmax"].max())
-    ymin_g = float(grid["ymin"].min())
-    ymax_g = float(grid["ymax"].max())
-    max_d = max(math.hypot(cx - px, cy - py)
-                for cx in (xmin_g, xmax_g) for cy in (ymin_g, ymax_g))
+    xmin_g, xmax_g, ymin_g, ymax_g = grid["bounds"]
+    max_d = max(math.hypot(vx - px, vy - py)
+                for vx in (xmin_g, xmax_g) for vy in (ymin_g, ymax_g))
     half = abs(hi - lo) * 0.5
     cos_half = max(math.cos(min(half, math.pi * 0.5 - 1e-6)), 1e-6)
     R = max_d / cos_half + 2.0 * C
@@ -964,32 +944,31 @@ def _wedge_cells(grid, px, py, lo_deg, hi_deg):
     ix1 = int(math.floor((max(tx) - grid["x0"]) / C)) + 1
     iy0 = int(math.floor((min(ty) - grid["y0"]) / C)) - 1
     iy1 = int(math.floor((max(ty) - grid["y0"]) / C)) + 1
+    min_tx, max_tx = min(tx), max(tx)
+    min_ty, max_ty = min(ty), max(ty)
     cells = _cells_in_index_box(grid, ix0, ix1, iy0, iy1)
     if len(cells) == 0:
         return cells
-    cx0 = grid["xmin"][cells]
-    cx1 = grid["xmax"][cells]
-    cy0 = grid["ymin"][cells]
-    cy1 = grid["ymax"][cells]
-    mask = np.ones(len(cells), dtype=bool)
-    # 轴 1：x 轴
-    mask &= (cx1 >= min(tx)) & (cx0 <= max(tx))
-    # 轴 2：y 轴
-    mask &= (cy1 >= min(ty)) & (cy0 <= max(ty))
+    mask = ((grid["xmax"][cells] >= min_tx) & (grid["xmin"][cells] <= max_tx)
+            & (grid["ymax"][cells] >= min_ty) & (grid["ymin"][cells] <= max_ty))
+    ccx = grid["cx"][cells]
+    ccy = grid["cy"][cells]
+    half_c = C * 0.5
     # 三条边法向
     for ax, ay, bx, by in ((tx[0], ty[0], tx[1], ty[1]),
                            (tx[0], ty[0], tx[2], ty[2]),
                            (tx[1], ty[1], tx[2], ty[2])):
-        nx_, ny_ = -(by - ay), (bx - ax)
+        nx_ = -(by - ay)
+        ny_ = (bx - ax)
         t0 = nx_ * tx[0] + ny_ * ty[0]
         t1 = nx_ * tx[1] + ny_ * ty[1]
         t2 = nx_ * tx[2] + ny_ * ty[2]
-        tmin, tmax = min(t0, t1, t2), max(t0, t1, t2)
-        px0 = nx_ * np.where(nx_ > 0, cx0, cx1) + ny_ * np.where(ny_ > 0, cy0, cy1)
-        px1 = nx_ * np.where(nx_ > 0, cx1, cx0) + ny_ * np.where(ny_ > 0, cy1, cy0)
-        cmin = np.minimum(px0, px1)
-        cmax = np.maximum(px0, px1)
-        mask &= (cmax >= tmin - 1e-9) & (cmin <= tmax + 1e-9)
+        eps = 1e-9 + 1e-13 * (abs(nx_) + abs(ny_)) * (2.0 * R + 4.0 * C)
+        tmin = min(t0, t1, t2) - eps
+        tmax = max(t0, t1, t2) + eps
+        proj = nx_ * ccx + ny_ * ccy
+        rad = (abs(nx_) + abs(ny_)) * half_c
+        mask &= (proj + rad >= tmin) & (proj - rad <= tmax)
     return cells[mask]
 
 
@@ -1005,19 +984,20 @@ def _estimate_grid_cells(ax, ay, ex, ey, cell_size, x0, y0):
 
 
 _MAX_GRID_CELLS = 1000000
+_MAX_DENSE_GRID_CELLS = 2000000
 
 
 def _merge_grids(grids, names, cell_size, feedback=None):
     """把每条线路的网格合并成一张全局网格；线段带上线路编号。
     若线段过长或范围过大导致格子数超限，会自动放大网格尺寸以控制内存。"""
-    axs, ays, exs, eys, e2s, lids = [], [], [], [], [], []
-    for li, nm in enumerate(names):
-        G = grids[nm]
-        axs.append(G["ax"]); ays.append(G["ay"]); exs.append(G["ex"]); eys.append(G["ey"])
-        e2s.append(G["e2"]); lids.append(np.full(len(G["ax"]), li, dtype=np.int64))
-    ax = np.concatenate(axs); ay = np.concatenate(ays)
-    ex = np.concatenate(exs); ey = np.concatenate(eys)
-    e2 = np.concatenate(e2s); lid = np.concatenate(lids)
+    parts = [grids[nm] for nm in names]
+    ax = np.concatenate([g["ax"] for g in parts])
+    ay = np.concatenate([g["ay"] for g in parts])
+    ex = np.concatenate([g["ex"] for g in parts])
+    ey = np.concatenate([g["ey"] for g in parts])
+    e2 = np.concatenate([g["e2"] for g in parts])
+    lid = np.concatenate([np.full(len(g["ax"]), li, dtype=np.int64)
+                          for li, g in enumerate(parts)])
     base_cell = float(cell_size)
     cell = base_cell
     for _ in range(6):
@@ -1078,58 +1058,79 @@ def _cone_combined(grid, px, py, lo_deg, hi_deg, cand_ids=None):
         return {}, {}
     G = dict(ax=grid["ax"][ids], ay=grid["ay"][ids], ex=grid["ex"][ids],
              ey=grid["ey"][ids], e2=grid["e2"][ids])
-    d, qx, qy, _ex, _ey = _clip_cone(G, px, py, lo_deg, hi_deg)
+    d, qx, qy = _clip_cone(G, px, py, lo_deg, hi_deg)
     fin = np.isfinite(d)
     if not fin.any():
         return {}, {}
     out_all = _collect_cone_hits(grid, ids, d, qx, qy, fin)
-    if cand_ids is None:
+    if cand_ids is None or len(cand_ids) == 0:
         return out_all, {}
-    cfin = fin & np.isin(ids, cand_ids)
+    # cand_ids 已升序去重，用二分定位判断命中线段是否属于候选线段
+    pos = np.searchsorted(cand_ids, ids)
+    pos_clip = np.minimum(pos, len(cand_ids) - 1)
+    is_cand = (pos < len(cand_ids)) & (cand_ids[pos_clip] == ids)
+    cfin = fin & is_cand
+    if not cfin.any():
+        return out_all, {}
     out_cand = _collect_cone_hits(grid, ids, d, qx, qy, cfin)
     return out_all, out_cand
 
 
 def _near_candidates(grid, px, py, max_dist):
-    """返回 (near_per, cand_ids)：
+    """返回 (near_per, cand_ids, nearest)：
     near_per 为点到线最短距离 ≤ max_dist 的每条线路最近点 {线路名: (dist, seg)}；
-    cand_ids 为这些候选线路中距站点最短距离 ≤ max_dist 的线段编号。"""
+    cand_ids 为这些候选线路中距站点最短距离 ≤ max_dist 的线段编号；
+    nearest 为 (dist, seg, qx, qy)（存在唯一最近候选线段时给出，用于跳过全局最近检索；
+    距离并列或无候选时为 None，由调用方回退全局检索以保持结果一致）。"""
+    empty = np.empty(0, dtype=np.int64)
     if max_dist < 0:
-        return {}, np.empty(0, dtype=np.int64)
+        return {}, empty, None
     C = float(grid["cell_size"])
-    ix0 = int(math.floor((px - max_dist - grid["x0"]) / C)) - 1
-    ix1 = int(math.floor((px + max_dist - grid["x0"]) / C)) + 1
-    iy0 = int(math.floor((py - max_dist - grid["y0"]) / C)) - 1
-    iy1 = int(math.floor((py + max_dist - grid["y0"]) / C)) + 1
+    x0, y0 = grid["x0"], grid["y0"]
+    ix0 = int(math.floor((px - max_dist - x0) / C)) - 1
+    ix1 = int(math.floor((px + max_dist - x0) / C)) + 1
+    iy0 = int(math.floor((py - max_dist - y0) / C)) - 1
+    iy1 = int(math.floor((py + max_dist - y0) / C)) + 1
     cells = _cells_in_index_box(grid, ix0, ix1, iy0, iy1)
     if len(cells) == 0:
-        return {}, np.empty(0, dtype=np.int64)
+        return {}, empty, None
     cells = cells[_cell_dist(grid, px, py, cells) <= max_dist]
     if len(cells) == 0:
-        return {}, np.empty(0, dtype=np.int64)
+        return {}, empty, None
     ids = np.unique(_gather_segments(grid, cells))
     if len(ids) == 0:
-        return {}, np.empty(0, dtype=np.int64)
-    ax = grid["ax"][ids]; ay = grid["ay"][ids]
-    ex = grid["ex"][ids]; ey = grid["ey"][ids]; e2 = grid["e2"][ids]
-    ux = ax - px; uy = ay - py
+        return {}, empty, None
+    ux = grid["ax"][ids] - px
+    uy = grid["ay"][ids] - py
+    ex = grid["ex"][ids]
+    ey = grid["ey"][ids]
+    e2 = grid["e2"][ids]
     s = np.clip(-(ux * ex + uy * ey) / np.where(e2 > 1e-12, e2, 1.0), 0.0, 1.0)
     qx = ux + s * ex
     qy = uy + s * ey
     d = np.hypot(qx, qy)
     keep = d <= max_dist
     if not keep.any():
-        return {}, np.empty(0, dtype=np.int64)
-    cand_ids = ids[keep]
-    cand_d = d[keep]
+        return {}, empty, None
+    idx = np.nonzero(keep)[0]
+    cand_ids = ids[idx]
+    cand_d = d[idx]
     cand_lid = grid["lid"][cand_ids]
+    names = grid["names"]
     out = {}
     for li in np.unique(cand_lid):
         m = cand_lid == li
         dm = cand_d[m]
         k = int(np.argmin(dm))
-        out[grid["names"][int(li)]] = (float(dm[k]), int(cand_ids[m][k]))
-    return out, cand_ids
+        out[names[int(li)]] = (float(dm[k]), int(cand_ids[m][k]))
+    nearest = None
+    kmin = int(np.argmin(cand_d))
+    dmin = cand_d[kmin]
+    if np.count_nonzero(cand_d == dmin) == 1:
+        kk = int(idx[kmin])
+        nearest = (float(dmin), int(cand_ids[kmin]),
+                   float(qx[kk]), float(qy[kk]))
+    return out, cand_ids, nearest
 
 
 def _ray_line_angle(grid, seg, az):
@@ -1143,6 +1144,9 @@ def _ray_line_angle(grid, seg, az):
 # --------------------------------------------------------------------------- #
 # 主计算
 # --------------------------------------------------------------------------- #
+
+
+_JUDGE_COUNT_KEYS = {"相交": "intersect", "平行": "parallel", "分叉": "fork"}
 
 
 def _empty_row(fid):
@@ -1160,6 +1164,56 @@ def _empty_row(fid):
 def _check_cancel(feedback):
     if feedback is not None and feedback.isCanceled():
         raise ValueError("处理已取消")
+
+
+def _new_counts():
+    return {"fan_count": 0, "toward": 0, "inbeam": 0,
+            "intersect": 0, "parallel": 0, "fork": 0, "selected": 0}
+
+
+def _make_meta(counts, max_dist, parallel_deg, inbeam_tol, target_crs, line_groups):
+    return dict(
+        fan_count=counts["fan_count"], toward=counts["toward"],
+        inbeam=counts["inbeam"], intersect=counts["intersect"],
+        parallel=counts["parallel"], fork=counts["fork"],
+        selected=counts["selected"], max_dist=max_dist,
+        parallel_deg=parallel_deg, inbeam_tol=inbeam_tol,
+        target_crs=target_crs, line_groups=line_groups,
+    )
+
+
+def _field_float(f, name):
+    try:
+        return float(f[name])
+    except Exception:
+        return None
+
+
+def _valid_lonlat(lx, ly):
+    return (lx is not None and ly is not None
+            and math.isfinite(lx) and math.isfinite(ly)
+            and -180.0 <= lx <= 180.0 and -90.0 <= ly <= 90.0)
+
+
+def _grid_azimuth(darea, tr_pt, Pt, lx, ly, px, py, az):
+    """真北方位角换算为目标投影的网格方位角，并返回子午线收敛角修正量。"""
+    gaz = az
+    conv = 0.0
+    if darea is None:
+        return gaz, conv
+    try:
+        dest = darea.computeSpheroidProject(Pt(lx, ly), 1000.0, math.radians(az))
+        pgrid = tr_pt.transform(dest)
+        dxg = pgrid.x() - px
+        dyg = pgrid.y() - py
+        if (math.isfinite(dxg) and math.isfinite(dyg)
+                and (dxg != 0.0 or dyg != 0.0)):
+            gaz = math.degrees(math.atan2(dxg, dyg)) % 360.0
+            conv = ((az - gaz + 180.0) % 360.0) - 180.0
+    except Exception:
+        gaz = az
+        conv = 0.0
+    return gaz, conv
 
 
 def classify_fans(
@@ -1184,10 +1238,15 @@ def classify_fans(
     cats：要输出到 GPKG 的判定类别（相交/平行/分叉）。
     selected_only=True 时 rows 只保留命中输出类别的记录，以降低内存占用。
     """
-    api = _qgis_api()
-    CRS, CT, Proj, Pt, DA = (api["CRS"], api["CT"], api["Proj"],
-                             api["Pt"], api["DA"])
-    ctx = transform_context if transform_context is not None else Proj.instance()
+    from qgis.core import (
+        QgsCoordinateReferenceSystem as CRS,
+        QgsCoordinateTransform as CT,
+        QgsDistanceArea as DA,
+        QgsPointXY as Pt,
+        QgsProject,
+    )
+
+    ctx = transform_context if transform_context is not None else QgsProject.instance()
     lon_f, lat_f, az_f = _detect_fields(fan_layer, lon_field, lat_field, az_field)
     line_name_field = _detect_line_name_field(
         [fld.name() for fld in line_layer.fields()]) or ""
@@ -1203,12 +1262,8 @@ def classify_fans(
     for idx, f in enumerate(fan_layer.getFeatures()):
         if (idx & 255) == 0:
             _check_cancel(feedback)
-        try:
-            lx, ly = float(f[lon_f]), float(f[lat_f])
-        except Exception:
-            continue
-        if (math.isfinite(lx) and math.isfinite(ly)
-                and -180.0 <= lx <= 180.0 and -90.0 <= ly <= 90.0):
+        lx, ly = _field_float(f, lon_f), _field_float(f, lat_f)
+        if _valid_lonlat(lx, ly):
             lon0, lat0 = lx, ly
             break
     if lon0 is None:
@@ -1216,7 +1271,7 @@ def classify_fans(
         if feedback is not None:
             feedback.pushWarning("所选数据为空或没有有效的经纬度值，输出为空")
         rows = []
-        counts = {"fan_count": 0, "selected": 0}
+        counts = _new_counts()
         for f in fan_layer.getFeatures():
             _check_cancel(feedback)
             row = _empty_row(f.id())
@@ -1229,12 +1284,8 @@ def classify_fans(
                 counts["selected"] += 1
             if not selected_only or is_selected:
                 rows.append(row)
-        meta = dict(
-            fan_count=counts["fan_count"], toward=0, inbeam=0,
-            intersect=0, parallel=0, fork=0, selected=counts["selected"],
-            max_dist=max_dist, parallel_deg=parallel_deg, inbeam_tol=inbeam_tol,
-            target_crs=target_crs or "", line_groups=0,
-        )
+        meta = _make_meta(counts, max_dist, parallel_deg, inbeam_tol,
+                          target_crs or "", 0)
         return {"rows": rows, "meta": meta}
 
     if target_crs:
@@ -1271,8 +1322,7 @@ def classify_fans(
         darea = None
 
     rows = []
-    counts = {"fan_count": 0, "toward": 0, "inbeam": 0,
-              "intersect": 0, "parallel": 0, "fork": 0, "selected": 0}
+    counts = _new_counts()
     total = fan_layer.featureCount() or 0
     done = 0
     for f in fan_layer.getFeatures():
@@ -1281,17 +1331,9 @@ def classify_fans(
         if feedback is not None and done % 200 == 0:
             feedback.setProgress(int(100.0 * done / max(total, 1)))
         row = _empty_row(f.id())
-        try:
-            lx, ly = float(f[lon_f]), float(f[lat_f])
-        except Exception:
-            lx = ly = None
-        try:
-            az_val = float(f[az_f])
-        except Exception:
-            az_val = None
-        coord_ok = (lx is not None and ly is not None
-                    and math.isfinite(lx) and math.isfinite(ly)
-                    and -180.0 <= lx <= 180.0 and -90.0 <= ly <= 90.0)
+        lx, ly = _field_float(f, lon_f), _field_float(f, lat_f)
+        az_val = _field_float(f, az_f)
+        coord_ok = _valid_lonlat(lx, ly)
         az_ok = az_val is not None and math.isfinite(az_val)
         if not coord_ok:
             row["judge"] = "数据无效"
@@ -1314,24 +1356,10 @@ def classify_fans(
                 row["why"] = "坐标转换失败"
             else:
                 # 方向字段为真北方位角，先求射线在目标投影中的网格方位角
-                gaz = az
-                conv = 0.0
-                if darea is not None:
-                    try:
-                        dest = darea.computeSpheroidProject(Pt(lx, ly), 1000.0, math.radians(az))
-                        pgrid = tr_pt.transform(dest)
-                        dxg = pgrid.x() - px
-                        dyg = pgrid.y() - py
-                        if (math.isfinite(dxg) and math.isfinite(dyg)
-                                and (dxg != 0.0 or dyg != 0.0)):
-                            gaz = math.degrees(math.atan2(dxg, dyg)) % 360.0
-                            conv = ((az - gaz + 180.0) % 360.0) - 180.0
-                    except Exception:
-                        gaz = az
-                        conv = 0.0
+                gaz, conv = _grid_azimuth(darea, tr_pt, Pt, lx, ly, px, py, az)
                 lo = az - tol
                 hi = az + tol
-                ndist = None; nline = None; nbear = None; diff = None
+                ndist = nline = nbear = diff = None
                 inbeam = False
                 hit_lines_T = []; hit_lines_all = []
                 best_line = ""; t = None; da = None
@@ -1339,13 +1367,20 @@ def classify_fans(
                     judge = "方向内无线"
                     why = "线状图层无有效线段"
                 else:
-                    ndist, nline, nbear_grid, nseg = _nearest_combined(grid, px, py)
+                    # 最大距离按“要素点到线路的最短距离”筛选候选线路/线段，
+                    # 再在这些候选线段中按方向角射线/波瓣判定相交、平行或分叉。
+                    near_per, cand_ids, near_best = _near_candidates(
+                        grid, px, py, max_dist)
+                    if near_best is not None:
+                        ndist, nseg, nqx, nqy = near_best
+                        nline = grid["names"][int(grid["lid"][nseg])]
+                        nbear_grid = math.degrees(math.atan2(nqx, nqy)) % 360.0
+                    else:
+                        ndist, nline, nbear_grid, nseg = _nearest_combined(
+                            grid, px, py)
                     if nbear_grid is not None:
                         nbear = (nbear_grid + conv) % 360.0
                         diff = ((nbear - az + 180.0) % 360.0) - 180.0
-                    # 最大距离按“要素点到线路的最短距离”筛选候选线路/线段，
-                    # 再在这些候选线段中按方向角射线/波瓣判定相交、平行或分叉。
-                    near_per, cand_ids = _near_candidates(grid, px, py, max_dist)
                     per, per_T = _cone_combined(
                         grid, px, py, gaz - cone_tol, gaz + cone_tol, cand_ids)
                     hit_lines_all = [nm for nm, v in sorted(per.items(), key=lambda kv: kv[1][0])]
@@ -1399,38 +1434,24 @@ def classify_fans(
                     hit_lines_T="、".join(hit_lines_T),
                     hit_lines_all="、".join(hit_lines_all),
                 )
-        is_selected = row["judge"] in cats
+        judge = row["judge"]
+        is_selected = judge in cats
         row["selected"] = "是" if is_selected else "否"
-        row["toward"] = "是" if row["judge"] == "相交" else "否"
+        row["toward"] = "是" if judge == "相交" else "否"
         counts["fan_count"] += 1
         if row["toward"] == "是":
             counts["toward"] += 1
         if row["inbeam"] == "是":
             counts["inbeam"] += 1
-        if row["judge"] == "相交":
-            counts["intersect"] += 1
-        elif row["judge"] == "平行":
-            counts["parallel"] += 1
-        elif row["judge"] == "分叉":
-            counts["fork"] += 1
+        if judge in _JUDGE_COUNT_KEYS:
+            counts[_JUDGE_COUNT_KEYS[judge]] += 1
         if is_selected:
             counts["selected"] += 1
         if not selected_only or is_selected:
             rows.append(row)
-    meta = dict(
-        fan_count=counts["fan_count"],
-        toward=counts["toward"],
-        inbeam=counts["inbeam"],
-        intersect=counts["intersect"],
-        parallel=counts["parallel"],
-        fork=counts["fork"],
-        selected=counts["selected"],
-        max_dist=max_dist,
-        parallel_deg=parallel_deg,
-        inbeam_tol=inbeam_tol,
-        target_crs=dst.authid() if hasattr(dst, "authid") else str(dst),
-        line_groups=len(groups),
-    )
+    meta = _make_meta(counts, max_dist, parallel_deg, inbeam_tol,
+                      dst.authid() if hasattr(dst, "authid") else str(dst),
+                      len(groups))
     return {"rows": rows, "meta": meta}
 
 
