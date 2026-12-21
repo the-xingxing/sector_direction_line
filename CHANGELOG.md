@@ -1,5 +1,9 @@
 # 更新日志
 
+## 1.0.8
+
+- 修复 QGIS 3.34/Qt5 环境下创建追加字段时 `QgsField` 构造函数因 `QMetaType.Type` 类型不匹配导致的 `TypeError`；字段类型改为优先使用 `QMetaType`，旧版自动回退 `QVariant`。
+
 ## 1.0.7
 
 - 项目更名为「扇形方向线路判定」（Sector Direction Line）。

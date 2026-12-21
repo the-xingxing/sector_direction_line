@@ -12,7 +12,35 @@ from qgis.core import (
     QgsProcessing, QgsProcessingException, QgsFeature, QgsFeatureSink,
     QgsGeometry, QgsField, QgsFields, QgsCsException,
 )
-from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import QMetaType, QVariant
+
+_FIELD_TYPE_NAMES = {
+    "str": ("QString", "String"),
+    "int": ("Int", "Int"),
+    "double": ("Double", "Double"),
+}
+
+
+def _make_field(name, typ):
+    """按 QGIS 版本选用 QgsField 接受的字段类型枚举。"""
+    meta_name, variant_name = _FIELD_TYPE_NAMES[typ]
+    candidates = []
+    if hasattr(QMetaType, "Type"):
+        candidates.append(getattr(QMetaType.Type, meta_name, None))
+    if hasattr(QVariant, "Type"):
+        candidates.append(getattr(QVariant.Type, variant_name, None))
+    else:
+        candidates.append(getattr(QVariant, variant_name, None))
+    last_error = None
+    for field_type in candidates:
+        if field_type is None:
+            continue
+        try:
+            return QgsField(name, field_type, typ)
+        except TypeError as exc:
+            last_error = exc
+    raise QgsProcessingException("无法创建字段 %s：%s" % (name, last_error))
+
 
 from . import sector_direction_line as core
 
@@ -175,12 +203,7 @@ class SectorDirectionLineAlgorithm(QgsProcessingAlgorithm):
             if out_nm != nm:
                 renamed.append("%s→%s" % (nm, out_nm))
             existing.add(out_nm.lower())
-            if typ == "str":
-                out_fields.append(QgsField(out_nm, QMetaType.Type.QString, "str"))
-            elif typ == "int":
-                out_fields.append(QgsField(out_nm, QMetaType.Type.Int, "int"))
-            else:
-                out_fields.append(QgsField(out_nm, QMetaType.Type.Double, "double"))
+            out_fields.append(_make_field(out_nm, typ))
         if renamed:
             feedback.pushWarning(
                 "源图层已存在同名判定字段，追加字段已重命名：%s" % "、".join(renamed))

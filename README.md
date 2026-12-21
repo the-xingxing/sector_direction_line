@@ -1,6 +1,6 @@
 # 扇形方向线路判定 — QGIS 插件（Sector Direction Line）
 
-版本 **1.0.7** · 适用于 QGIS 3.34–3.x（已在 QGIS 3.44.12 验证，含标准对话框、批处理与离屏界面回归）。
+版本 **1.0.8** · 适用于 QGIS 3.34–3.x（已在 QGIS 3.44.12 验证，含标准对话框、批处理与离屏界面回归）。
 
 根据「选择数据」中每个要素的经度、纬度、方向字段的值延伸射线，与线状图层比较，判定每条记录属于 **相交 / 平行 / 分叉**，并按勾选类别输出原字段加判定字段的新图层。
 
@@ -21,7 +21,7 @@
 
 ### 从 GitHub Releases 安装（推荐）
 
-1. 打开本仓库的 **Releases** 页面，下载最新附件 `sector_direction_line-1.0.7.zip`。
+1. 打开本仓库的 **Releases** 页面，下载最新附件 `sector_direction_line-1.0.8.zip`。
 2. 打开 QGIS → 插件 → 管理并安装插件 → **从 ZIP 安装**。
 3. 选择下载的 ZIP，安装后启用「扇形方向线路判定」。
 4. 重启 QGIS。
@@ -146,24 +146,24 @@ sector_direction_line/
 2. 本地验证打包（Python 3 标准库即可）：
 
    ```powershell
-   python build_release.py --tag v1.0.7
+   python build_release.py --tag v1.0.8
    ```
 
-   生成 `dist/sector_direction_line-1.0.7.zip`，压缩包顶层目录为 `sector_direction_line/`，不包含 `__pycache__` 和开发文件。
+   生成 `dist/sector_direction_line-1.0.8.zip`，压缩包顶层目录为 `sector_direction_line/`，不包含 `__pycache__` 和开发文件。
 
 3. 提交代码、打标签并推送：
 
    ```powershell
    git add -A
-   git commit -m "Release v1.0.7"
-   git tag v1.0.7
+   git commit -m "Release v1.0.8"
+   git tag v1.0.8
    git push origin main
-   git push origin v1.0.7
+   git push origin v1.0.8
    ```
 
 4. 创建 GitHub Release 并上传 ZIP（二选一）：
-   - 网页：仓库 → Releases → Draft a new release → 选择标签 `v1.0.7`，上传 `dist/sector_direction_line-1.0.7.zip`；
-   - 命令行：`gh release create v1.0.7 dist/sector_direction_line-1.0.7.zip --title "v1.0.7" --notes-file CHANGELOG.md`。
+   - 网页：仓库 → Releases → Draft a new release → 选择标签 `v1.0.8`，上传 `dist/sector_direction_line-1.0.8.zip`；
+   - 命令行：`gh release create v1.0.8 dist/sector_direction_line-1.0.8.zip --title "v1.0.8" --notes-file CHANGELOG.md`。
 
 ## 更新日志
 
