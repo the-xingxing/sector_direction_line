@@ -182,7 +182,7 @@ try:
             for cat in _CAT_ORDER:
                 cb = QCheckBox(cat)
                 cb.setChecked(cat == "相交")
-                cb.stateChanged.connect(
+                cb.toggled.connect(
                     lambda *_a: self.widgetValueHasChanged.emit(self))
                 row.addWidget(cb)
                 self._checks[cat] = cb
@@ -246,7 +246,7 @@ try:
                     spin.setMinimum(float(param.minimum()))
                 else:
                     spin.setMinimum(-1e12)
-            except (TypeError, ValueError):
+            except (AttributeError, TypeError, ValueError):
                 spin.setMaximum(1e12)
                 spin.setMinimum(0.0)
             spin.setSingleStep(float(step))
@@ -309,7 +309,8 @@ try:
             if self.dialogType in (DIALOG_STANDARD, DIALOG_BATCH):
                 combo = QgsFieldComboBox()
                 # 始终允许空值，避免自动替选第一个数值字段；由用户显式选择。
-                combo.setAllowEmptyFieldName(True)
+                if hasattr(combo, "setAllowEmptyFieldName"):
+                    combo.setAllowEmptyFieldName(True)
                 dt = param.dataType()
                 if dt == QgsProcessingParameterField.DataType.Numeric:
                     combo.setFilters(QgsFieldProxyModel.Filter.Numeric)
@@ -635,6 +636,15 @@ def auto_utm_epsg(lon, lat):
     return (32600 if lat >= 0 else 32700) + zone
 
 
+def _line_geometry_type(QgsWkbTypes):
+    """兼容 QGIS 3.30 前后不同的线几何类型枚举名。"""
+    geometry_type = QgsWkbTypes.GeometryType
+    line_type = getattr(geometry_type, "Line", None)
+    if line_type is not None:
+        return line_type
+    return getattr(geometry_type, "LineGeometry")
+
+
 def _line_parts_of_geometry(g, QgsWkbTypes):
     """递归展开各种线几何（含多部件、曲线、GeometryCollection）为折线列表。"""
     if g is None or g.isNull() or g.isEmpty():
@@ -647,7 +657,7 @@ def _line_parts_of_geometry(g, QgsWkbTypes):
         for sub in g.asGeometryCollection():
             parts.extend(_line_parts_of_geometry(sub, QgsWkbTypes))
         return parts
-    if QgsWkbTypes.geometryType(flat) == QgsWkbTypes.GeometryType.Line:
+    if QgsWkbTypes.geometryType(flat) == _line_geometry_type(QgsWkbTypes):
         pl = g.asPolyline()
         return [pl] if pl else []
     return []

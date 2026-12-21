@@ -1,5 +1,13 @@
 # 更新日志
 
+## 1.0.9
+
+- 兼容性扩展：最低支持版本由 QGIS 3.34 降至 QGIS 3.16，覆盖 3.16、3.22、3.28、3.34、3.40、3.44 等 3.x 版本。
+- 字段类型构造优先使用 `QMetaType`、旧版回退 `QVariant`；参数、输出标志等枚举改用 PyQt5/PyQt6 双兼容获取方式。
+- 线几何类型判断兼容 QGIS 3.30 前后的 `GeometryType.Line` / `GeometryType.LineGeometry` 枚举名。
+- 字段下拉框、数值范围设置增加旧版本 API 缺失保护；复选框状态信号改用 Qt5/Qt6 通用的 `toggled`。
+- 已在 QGIS 3.44.12 完成端到端算法与旧版 API 回退测试，并对照 3.16/3.22/3.28/3.34 源码核对关键接口。
+
 ## 1.0.8
 
 - 修复 QGIS 3.34/Qt5 环境下创建追加字段时 `QgsField` 构造函数因 `QMetaType.Type` 类型不匹配导致的 `TypeError`；字段类型改为优先使用 `QMetaType`，旧版自动回退 `QVariant`。

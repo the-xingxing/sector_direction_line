@@ -21,6 +21,21 @@ _FIELD_TYPE_NAMES = {
 }
 
 
+def _enum_member(owner, enum_name, member_name):
+    """优先取作用域枚举成员，兼容旧版 PyQt 的非作用域写法。"""
+    enum_type = getattr(owner, enum_name, None)
+    if enum_type is not None:
+        value = getattr(enum_type, member_name, None)
+        if value is not None:
+            return value
+    return getattr(owner, member_name)
+
+
+_FIELD_NUMERIC = _enum_member(QgsProcessingParameterField, "DataType", "Numeric")
+_NUMBER_DOUBLE = _enum_member(QgsProcessingParameterNumber, "Type", "Double")
+_FAST_INSERT = _enum_member(QgsFeatureSink, "Flag", "FastInsert")
+
+
 def _make_field(name, typ):
     """按 QGIS 版本选用 QgsField 接受的字段类型枚举。"""
     meta_name, variant_name = _FIELD_TYPE_NAMES[typ]
@@ -74,7 +89,7 @@ class SectorDirectionLineAlgorithm(QgsProcessingAlgorithm):
                            (self.AZFIELD, "方向字段")):
             self.addParameter(compact(QgsProcessingParameterField(
                 pid, label, parentLayerParameterName=self.EXTRACT,
-                type=QgsProcessingParameterField.Numeric, optional=True),
+                type=_FIELD_NUMERIC, optional=True),
                 "CompactFieldWidgetWrapper"))
         self.addParameter(compact(QgsProcessingParameterFeatureSource(
             self.LINE, "线状图层", [QgsProcessing.TypeVectorLine]),
@@ -86,17 +101,17 @@ class SectorDirectionLineAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(cats_param)
         # 三个阈值：只保留参数名，说明文字全部放在右侧算法说明区（shortHelpString）。
         self.addParameter(compact(QgsProcessingParameterNumber(
-            self.MAXDIST, "最大范围", type=QgsProcessingParameterNumber.Double,
+            self.MAXDIST, "最大范围", type=_NUMBER_DOUBLE,
             defaultValue=1000.0, minValue=0.0),
             "CompactNumberWidgetWrapper", decimals=2))
         self.addParameter(compact(QgsProcessingParameterNumber(
             self.PARALLEL, "平行阈值",
-            type=QgsProcessingParameterNumber.Double,
+            type=_NUMBER_DOUBLE,
             defaultValue=5.0, minValue=0.0, maxValue=90.0),
             "CompactNumberWidgetWrapper", decimals=2))
         self.addParameter(compact(QgsProcessingParameterNumber(
             self.INBEAMTOL, "边界容差",
-            type=QgsProcessingParameterNumber.Double,
+            type=_NUMBER_DOUBLE,
             defaultValue=0.7, minValue=0.0, maxValue=10.0),
             "CompactNumberWidgetWrapper", decimals=2))
         self.addParameter(QgsProcessingParameterFeatureSink(
@@ -231,7 +246,7 @@ class SectorDirectionLineAlgorithm(QgsProcessingAlgorithm):
             for j, v in enumerate(core.export_values(r)):
                 if v is not None:
                     feat.setAttribute(base + j, v)
-            sink.addFeature(feat, QgsFeatureSink.FastInsert)
+            sink.addFeature(feat, _FAST_INSERT)
             kept += 1
 
         feedback.pushInfo("所选数据总数 %d，输出 %d（类别：%s）" % (
