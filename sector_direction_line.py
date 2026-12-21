@@ -5,7 +5,7 @@
 思路：
 1. 每个要素以经度、纬度（投影后）为起点，按方向字段生成射线；方向字段两侧按
    「边界容差」展开成极窄波瓣；要素自身的面几何（扇形仅为呈现效果）不参与计算。
-2. 射线在最大范围内与线状图层相交 -> 相交（取最近的相交线）。
+2. 射线在最大距离内与线状图层相交 -> 相交（取最近的相交线）。
 3. 未相交，且阈值内存在与射线走向夹角 ≤ 平行阈值的线 -> 平行。
 4. 未相交、不平行，且阈值内存在线路 -> 分叉（射线与线路背离）。
 5. 阈值内无线路 -> 远距离(不取)；线图层无有效线段 -> 方向内无线；坐标/方向字段缺失或非法 -> 数据无效。
@@ -100,7 +100,7 @@ try:
 
     # 紧凑面板：所有自绘参数都用「标签 + 控件」同一行的横向布局。
     # 用于对齐左侧标签的参考文字（面板中最长的参数名）。
-    _LABEL_REF = "最大范围"
+    _LABEL_REF = "最大距离"
     _SECTOR_ALGORITHM_ID = "sector_direction_line:sector_direction_line"
 
     def _compact_label(text):
@@ -1078,7 +1078,7 @@ def _cone_combined(grid, px, py, lo_deg, hi_deg):
 
 
 def _near_lines(grid, px, py, max_dist):
-    """最大范围内每条线路的最近点：{线路名: (dist, seg)}。"""
+    """返回点到线最短距离 ≤ max_dist 的每条线路最近点：{线路名: (dist, seg)}。"""
     if max_dist < 0:
         return {}
     C = float(grid["cell_size"])
@@ -1326,10 +1326,12 @@ def classify_fans(
                         diff = ((nbear - az + 180.0) % 360.0) - 180.0
                     per = _cone_combined(grid, px, py, gaz - cone_tol, gaz + cone_tol)
                     hit_lines_all = [nm for nm, v in sorted(per.items(), key=lambda kv: kv[1][0])]
-                    hit_lines_T = [nm for nm in hit_lines_all if per[nm][0] <= max_dist]
-                    # 波瓣内是否有线路命中≤最大范围，与判定为「相交」保持一致
-                    inbeam = bool(hit_lines_T)
+                    # 最大距离按“要素点到线路的最短距离”筛选候选线路，
+                    # 再在这些候选线路中按方向角射线/波瓣判定相交、平行或分叉。
                     near_per = _near_lines(grid, px, py, max_dist)
+                    hit_lines_T = [nm for nm in hit_lines_all if nm in near_per]
+                    # 波瓣内是否有候选线路命中，与判定为「相交」保持一致
+                    inbeam = bool(hit_lines_T)
                     par_lines = []
                     for nm, (d_near, seg_near) in near_per.items():
                         ang_near = _ray_line_angle(grid, seg_near, gaz)
@@ -1342,23 +1344,24 @@ def classify_fans(
                         ct, cseg, _cqx, _cqy = per[cnm]
                         best_line = cnm; t = float(ct)
                         da = _ray_line_angle(grid, cseg, gaz)
-                        why = "方向角射线在 %.1f 米内与线路相交（%s）" % (t, cnm)
+                        why = "方向角射线与线路 %s 相交（射线距离 %.1f 米，最短距离 %.1f 米）" % (
+                            cnm, t, near_per[cnm][0])
                     elif par_lines:
                         judge = "平行"
                         pnm, pang, pd_near = par_lines[0]
                         best_line = pnm; t = None; da = pang
-                        why = "射线与线路 %s 走向夹角 %.1f° ≤ 平行阈值 %.1f°（最近距离 %.1f 米）" % (
+                        why = "射线与线路 %s 走向夹角 %.1f° ≤ 平行阈值 %.1f°（最短距离 %.1f 米）" % (
                             pnm, pang, parallel_deg, pd_near)
                     elif near_per:
                         judge = "分叉"
                         nnm, (nd_near, nseg2) = min(near_per.items(), key=lambda kv: kv[1][0])
                         best_line = nnm; t = None
                         da = _ray_line_angle(grid, nseg2, gaz)
-                        why = "射线在阈值内未与线路相交且不平行（与 %s 背离，最近距离 %.1f 米）" % (
+                        why = "最大距离内射线未与线路相交且不平行（与 %s 背离，最短距离 %.1f 米）" % (
                             nnm, nd_near)
                     else:
                         judge = "远距离(不取)"
-                        why = "最大范围内无线路"
+                        why = "最大距离内无线路"
                         if nline and nseg >= 0:
                             da = _ray_line_angle(grid, nseg, gaz)
                 row.update(

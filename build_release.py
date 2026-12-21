@@ -3,7 +3,7 @@
 
 用法：
     python build_release.py
-    python build_release.py --tag v1.0.9
+    python build_release.py --tag v1.1.1
 
 压缩包内顶层目录固定为 sector_direction_line/，不包含 __pycache__ 与仓库开发文件。
 """
